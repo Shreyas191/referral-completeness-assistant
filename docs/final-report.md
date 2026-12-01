@@ -233,6 +233,15 @@ sets cost $0.30 more. Per case, the pipeline costs $0.0016 and B1 $0.0010, both 
 2. **Ask the verifier to quote the value line, not the header**, for passage-level citation precision.
 3. **Harder distractors** in the generator (ordered-not-resulted tests, values for other patients in prose), and the
    three remaining checklists.
-4. **The review UI** for intake staff, with every status, its citations and the follow-up drafts.
+4. **More realistic background text from Synthetic Hospital** ([preprint](https://arxiv.org/abs/2609.30027),
+   [data](https://github.com/sparkcpark/synthetic_hospital)), which we have not used yet. It has 1,268 synthetic
+   patients and 5,602 dated encounters, so it could help with the missing near-miss text and single document style
+   (section 9).
+   It has no labels for our statuses. After checking its data terms, provenance and cardiology coverage, we would build
+   new dev cases from its training split only, add consistent patient identifiers, plant our own facts and labelled
+   near-misses, extend the leak check to allow only those near-misses, and review the labels by hand. Any resulting
+   change would need a new held-out set built from different source patients, because this test split has already been
+   analysed.
+5. **The review UI** for intake staff, with every status, its citations and the follow-up drafts.
 
 *Team contributions: to be completed by the team.*
