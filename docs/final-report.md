@@ -60,11 +60,12 @@ checked. B1 is the primary baseline.
 
 ## 3. Data
 
-All cases are synthetic; no real patient data was used. A generator (Neel) writes each packet: code fixes every fact a
-label depends on (values, dates, which document and page), and the LLM writes only the surrounding prose, which may
-not contain any checklist term. So labels are known by construction. A defect plan omits, contradicts, ages, buries
-or abbreviates items, or adds a wrong-patient document. The PDFs carry OCR-style letter noise, and a checker verifies
-every case (evidence verbatim, recency, identity, and leaks of absent items).
+All cases are synthetic; no real patient data was used. The generated sets (dev, hard and test) come from a generator
+(Neel), which writes each packet: code fixes every fact a label depends on (values, dates, which document and page),
+and the LLM writes only the surrounding prose, which may not contain any checklist term. So labels are known by
+construction. A defect plan omits, contradicts, ages, buries or abbreviates items, or adds a wrong-patient document.
+The PDFs carry OCR-style letter noise, and a checker verifies every case (evidence verbatim, recency, identity, and
+leaks of absent items).
 
 | Set | Cases | Items | Pages | Use |
 | ---------------------- | ----- | ----- | ------ | -------------------------------------------------- |
@@ -72,6 +73,7 @@ every case (evidence verbatim, recency, identity, and leaks of absent items).
 | Hard (`--profile hard`) | 18 | 144 | 43–46 | E3 and E4: two 20-page hospital documents per packet, evidence on random pages |
 | Hand-written | 5 | 40 | short | Adversarial checks |
 | Test (held out) | 110 | 880 | short, as dev | Generated Nov 26, run once at the freeze |
+| Pilot (exploratory) | 5 | 40 | 8–10 | After the freeze: outside visit notes plus planted documents (section 7) |
 
 The test split matches the target mix exactly: 33 complete cases, 44 with missing items, 28 abbreviation-only, 22
 contradictions, 22 buried, 16 stale and 6 wrong-patient. It was not opened or run before the freeze.
@@ -179,6 +181,38 @@ deterministic), B1 and the pipeline twice each.
 | Citation precision ≥ 0.95 | document and page 0.995; passage 0.70 | At document and page level only |
 | Cost ≤ $0.10, latency ≤ 60 s per case | $0.0016; 22.4 s max | Yes |
 
+### Exploratory pilot on a new note style (after the freeze)
+
+On Nov 30 we ran a small pilot to see how the system handles notes our generator did not write. It is **not part of
+the frozen results or the targets above**. Each of the five packets has two visit notes from training-split patients in
+Synthetic Hospital ([preprint](https://arxiv.org/abs/2609.30027),
+[data](https://github.com/sparkcpark/synthetic_hospital)), a public set of synthetic records. We added matching patient
+identifiers and planted the referral letter and other documents. The five cases are: complete; INR missing; ECG out of
+date; a metoprolol dose contradiction; and an echo ordered but not done. Some near-misses were already in the notes,
+such as the INR target range "2.0-3.0", which is not a result. The code that checks packets and the checklist are
+unchanged since `824f8f4`. B0 ran once; B1 and the pipeline ran twice each.
+
+| Run (5 cases, 40 items) | Items right | Gaps found | Cite: doc / passage | $/case | Mean s |
+| -------------- | ------ | ------ | ------------- | ------ | ---- |
+| B0 | 32 | 0 of 3 | 0.944 / 0.028 | 0 | 0.0 |
+| B1, run 1 / run 2 | 39 / 39 | 3 of 3 / 3 of 3 | 0.826 / 0.594, 0.903 / 0.548 | 0.0011 | 9.2 / 8.4 |
+| Pipeline, run 1 / run 2 | 40 / 40 | 3 of 3 / 3 of 3 | 0.952 / 0.714, 1.000 / 0.714 | 0.0017 / 0.0018 | 14.4 / 15.3 |
+
+- **Near-misses:** B0 took the INR target range and the echo order as evidence. B1 and the pipeline did not.
+- **B1's one error per run** was leaving out the referral reason, once in each of two different cases. It is the same
+  kind of error as on the test split (section 8).
+- **The whole-packet read** corrected INR from Missing to Not applicable once in run 1 and twice in run 2, and kept
+  both truly missing items as Missing. We did not run this ablation on the pilot.
+- **Passage-level citations** are again the weak point. In each pipeline run, 12 of 42 quotes did not match a labelled
+  passage. In run 1, 10 were titles or dates from the right document, and 2 were real but out-of-date ECG findings
+  quoted alongside current ones. In run 2, all 12 were from the right documents.
+
+**These results do not show that the pipeline is better than B1, or how accurate either is.** They differ on one item
+per run (p = 1), and repeating the same five cases adds no new cases. We chose the cases to test specific problems and
+wrote most of the documents, which are short and clean. The labels were made alongside the packets and **have not been
+independently reviewed**. We made no system changes because of the pilot. The packets are not in the repository because
+the dataset's documentation and code describe its source questions differently, and we have not yet resolved this.
+
 ## 8. Failure analysis
 
 **The pipeline's test errors (5 and 6 items)** are all of two kinds.
@@ -214,7 +248,8 @@ the evidence.
   add length but no near-miss text; on the hard set BM25 still finds 0.991 of evidence. Real packets would contain
   ordered-not-resulted tests, other patients' values and copied-forward notes.
 - **The test split comes from the same generator as dev,** so the test results measure generalisation to new
-  patients and defect combinations, not to new document styles.
+  patients and defect combinations, not to new document styles. The five-case pilot (section 7) tries another style,
+  but it is too small, and its labels too unchecked, to measure this.
 - **The hard set and E4 have 18 cases and one run per condition,** and every fix since Nov 19 was designed on dev.
   The frozen test run is the only unbiased estimate.
 - **Unseeded model:** single runs vary by several items (B1 test runs differ on 39 items), which is why every claim
@@ -222,8 +257,9 @@ the evidence.
 
 ## 10. Cost
 
-Model calls across all 45 saved runs cost $2.64, including $0.59 for the frozen test run. Generating the hard and test
-sets cost $0.30 more. Per case, the pipeline costs $0.0016 and B1 $0.0010, both well under the $0.10 target.
+Model calls across the 45 runs saved before the pilot cost $2.64, including $0.59 for the frozen test run. Generating
+the hard and test sets cost $0.30 more, and the four paid pilot runs cost another $0.029. Per case on the frozen test
+set, the pipeline costs $0.0016 and B1 $0.0010, both well under the $0.10 target.
 
 ## 11. What we would do next
 
@@ -233,15 +269,12 @@ sets cost $0.30 more. Per case, the pipeline costs $0.0016 and B1 $0.0010, both 
 2. **Ask the verifier to quote the value line, not the header**, for passage-level citation precision.
 3. **Harder distractors** in the generator (ordered-not-resulted tests, values for other patients in prose), and the
    three remaining checklists.
-4. **More realistic background text from Synthetic Hospital** ([preprint](https://arxiv.org/abs/2609.30027),
-   [data](https://github.com/sparkcpark/synthetic_hospital)), which we have not used yet. It has 1,268 synthetic
-   patients and 5,602 dated encounters, so it could help with the missing near-miss text and single document style
-   (section 9).
-   It has no labels for our statuses. After checking its data terms, provenance and cardiology coverage, we would build
-   new dev cases from its training split only, add consistent patient identifiers, plant our own facts and labelled
-   near-misses, extend the leak check to allow only those near-misses, and review the labels by hand. Any resulting
-   change would need a new held-out set built from different source patients, because this test split has already been
-   analysed.
+4. **Extend the Synthetic Hospital pilot** (section 7). The dataset has 1,268 synthetic patients and 5,602 dated
+   encounters, but no labels for our statuses. Its training split has 800 patients, 138 of them with a cardiology
+   visit. First, we would have someone else review the pilot labels and confirm the data terms and the origin of the
+   source questions. Then we would build about 20 dev cases from training-split patients, with subtler near-misses,
+   longer packets and independently written labels. Any resulting change would need a new held-out set built from
+   different source patients, because this test split has already been analysed.
 5. **The review UI** for intake staff, with every status, its citations and the follow-up drafts.
 
 *Team contributions: to be completed by the team.*
